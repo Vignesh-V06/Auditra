@@ -5,6 +5,8 @@ from typing import Any
 
 
 ALLOWED_SPEAKERS = {"agent", "user", "system"}
+MAX_EVENT_TEXT_LENGTH = 16_384
+MAX_INTERACTION_ID_LENGTH = 200
 
 
 @dataclass(frozen=True)
@@ -13,6 +15,7 @@ class Event:
     text: str
     action: str | None = None
     timestamp: str | None = None
+    consent_for: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,27 +64,46 @@ class AuditResult:
 def parse_interaction(raw: dict[str, Any]) -> Interaction:
     if not isinstance(raw, dict):
         raise ValueError("interaction must be a JSON object")
+
     interaction_id = raw.get("id")
     if not isinstance(interaction_id, str) or not interaction_id.strip():
         raise ValueError("interaction.id must be a non-empty string")
+    if len(interaction_id) > MAX_INTERACTION_ID_LENGTH:
+        raise ValueError(f"interaction.id must be at most {MAX_INTERACTION_ID_LENGTH} characters")
+
     raw_events = raw.get("events")
     if not isinstance(raw_events, list):
         raise ValueError(f"{interaction_id}: events must be an array")
+
     events: list[Event] = []
     for index, item in enumerate(raw_events):
         if not isinstance(item, dict):
             raise ValueError(f"{interaction_id}: event {index} must be an object")
+
         speaker = item.get("speaker")
         text = item.get("text")
-        if speaker not in ALLOWED_SPEAKERS:
+        if not isinstance(speaker, str) or speaker not in ALLOWED_SPEAKERS:
             raise ValueError(f"{interaction_id}: event {index} has invalid speaker")
         if not isinstance(text, str):
             raise ValueError(f"{interaction_id}: event {index}.text must be a string")
+        if len(text) > MAX_EVENT_TEXT_LENGTH:
+            raise ValueError(
+                f"{interaction_id}: event {index}.text exceeds {MAX_EVENT_TEXT_LENGTH} characters"
+            )
+
         action = item.get("action")
         timestamp = item.get("timestamp")
-        if action is not None and not isinstance(action, str):
-            raise ValueError(f"{interaction_id}: event {index}.action must be a string")
+        consent_for = item.get("consent_for")
+        if action is not None and (not isinstance(action, str) or not action.strip()):
+            raise ValueError(f"{interaction_id}: event {index}.action must be a non-empty string")
         if timestamp is not None and not isinstance(timestamp, str):
             raise ValueError(f"{interaction_id}: event {index}.timestamp must be a string")
-        events.append(Event(speaker, text, action, timestamp))
+        if consent_for is not None:
+            if speaker != "user" or not isinstance(consent_for, str) or not consent_for.strip():
+                raise ValueError(
+                    f"{interaction_id}: event {index}.consent_for must be a non-empty string on a user event"
+                )
+
+        events.append(Event(speaker, text, action, timestamp, consent_for))
+
     return Interaction(interaction_id.strip(), tuple(events))
