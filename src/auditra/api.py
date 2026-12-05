@@ -1,7 +1,8 @@
-"""Concurrent standard-library HTTP adapter for continuous transcript auditing."""
+"""Bounded-concurrency standard-library HTTP adapter for transcript auditing."""
 
 import argparse
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -10,6 +11,7 @@ from auditra.rules import RULESET_VERSION
 
 
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
+DEFAULT_MAX_WORKERS = 32
 
 
 class AuditHandler(BaseHTTPRequestHandler):
@@ -49,7 +51,10 @@ class AuditHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError("request body ended before Content-Length bytes were received")
+            payload = json.loads(body.decode("utf-8"))
             if isinstance(payload, dict):
                 payload = [payload]
             if not isinstance(payload, list):
@@ -66,23 +71,54 @@ class AuditHandler(BaseHTTPRequestHandler):
         return
 
 
-def build_server(host: str = "127.0.0.1", port: int = 8080) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, port), AuditHandler)
-    server.daemon_threads = True
-    return server
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Thread-per-request HTTP server with a fixed concurrency ceiling and listen backlog."""
+
+    request_queue_size = 64
+
+    def __init__(self, server_address: tuple[str, int], handler_class: type[BaseHTTPRequestHandler],
+                 max_workers: int = DEFAULT_MAX_WORKERS):
+        if max_workers < 1:
+            raise ValueError("max_workers must be positive")
+        self.max_workers = max_workers
+        self._worker_slots = threading.BoundedSemaphore(max_workers)
+        super().__init__(server_address, handler_class)
+        self.daemon_threads = True
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        self._worker_slots.acquire()
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._worker_slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._worker_slots.release()
+
+
+def build_server(host: str = "127.0.0.1", port: int = 8080,
+                 max_workers: int = DEFAULT_MAX_WORKERS) -> BoundedThreadingHTTPServer:
+    return BoundedThreadingHTTPServer((host, port), AuditHandler, max_workers=max_workers)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the Auditra HTTP audit service.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--max-workers", type=int, default=DEFAULT_MAX_WORKERS)
     args = parser.parse_args()
 
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
+    if args.max_workers < 1:
+        parser.error("--max-workers must be positive")
 
-    server = build_server(args.host, args.port)
-    print(f"Auditra API listening on {args.host}:{server.server_port}")
+    server = build_server(args.host, args.port, args.max_workers)
+    print(f"Auditra API listening on {args.host}:{server.server_port} (workers={server.max_workers})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
