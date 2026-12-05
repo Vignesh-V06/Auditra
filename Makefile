@@ -1,6 +1,6 @@
 PYTHON ?= python3
 IMAGE ?= auditra
-CALLS ?= 10000
+CALLS ?= 100000
 
 .PHONY: run test benchmark serve
 run:
