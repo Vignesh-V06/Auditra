@@ -6,7 +6,7 @@ CALLS ?= 100000
 run:
 	mkdir -p reports
 	docker build -t $(IMAGE) .
-	docker run --rm -v "$(PWD)/reports:/app/reports" $(IMAGE)
+	docker run --rm -v "$(CURDIR)/reports:/app/reports" $(IMAGE)
 
 test:
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -v
