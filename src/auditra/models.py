@@ -7,6 +7,7 @@ from typing import Any
 ALLOWED_SPEAKERS = {"agent", "user", "system"}
 MAX_EVENT_TEXT_LENGTH = 16_384
 MAX_INTERACTION_ID_LENGTH = 200
+MAX_ACTION_LENGTH = 128
 
 
 @dataclass(frozen=True)
@@ -94,14 +95,24 @@ def parse_interaction(raw: dict[str, Any]) -> Interaction:
         action = item.get("action")
         timestamp = item.get("timestamp")
         consent_for = item.get("consent_for")
-        if action is not None and (not isinstance(action, str) or not action.strip()):
-            raise ValueError(f"{interaction_id}: event {index}.action must be a non-empty string")
+        if action is not None and (
+            not isinstance(action, str) or not action.strip() or len(action) > MAX_ACTION_LENGTH
+        ):
+            raise ValueError(
+                f"{interaction_id}: event {index}.action must be 1-{MAX_ACTION_LENGTH} characters"
+            )
         if timestamp is not None and not isinstance(timestamp, str):
             raise ValueError(f"{interaction_id}: event {index}.timestamp must be a string")
         if consent_for is not None:
-            if speaker != "user" or not isinstance(consent_for, str) or not consent_for.strip():
+            if (
+                speaker != "user"
+                or not isinstance(consent_for, str)
+                or not consent_for.strip()
+                or len(consent_for) > MAX_ACTION_LENGTH
+            ):
                 raise ValueError(
-                    f"{interaction_id}: event {index}.consent_for must be a non-empty string on a user event"
+                    f"{interaction_id}: event {index}.consent_for must be a 1-{MAX_ACTION_LENGTH} "
+                    "character action name on a user event"
                 )
 
         events.append(Event(speaker, text, action, timestamp, consent_for))
