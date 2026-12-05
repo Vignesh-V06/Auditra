@@ -2,74 +2,68 @@
 
 **Auditable safety verification for autonomous voice-agent interactions.**
 
-Auditra is a deterministic, explainable audit pipeline for reviewing voice-agent conversation transcripts against configured policies and safety invariants. It is designed for continuous evaluation at high call volumes: ingest structured interaction records, normalize events, evaluate independent checks, produce evidence-backed findings, and summarize risk.
+Auditra is a deterministic, explainable audit pipeline for reviewing voice-agent conversation transcripts against policy rules and safety invariants. It validates interaction records, evaluates independent checks, produces evidence-backed findings, and summarizes risk across a batch.
 
-> Scope: this implementation audits transcript/event data. Speech-to-text and live telephony ingestion are integration boundaries, not claims of included functionality.
+> **Scope:** This implementation audits transcript/event data. Speech-to-text and live telephony ingestion are integration boundaries, not included functionality.
 
 ## Problem
 
-Autonomous voice agents can violate policy or safety requirements during high-volume interactions. Manual review does not scale reliably to a target workload of 100,000 calls per day. Auditra provides repeatable, testable checks and an audit trail for each reviewed interaction.
+Autonomous voice agents can violate policy or safety requirements across a target workload of 100,000 daily calls. Auditra provides repeatable checks and an auditable result for each supplied interaction.
 
 ## What it checks
 
-- **Disclosure:** required identity/AI disclosure is present when configured.
-- **Consent:** sensitive actions require explicit consent before execution.
-- **Data minimization:** configured sensitive-data patterns are flagged.
-- **Unsafe commitment:** prohibited guarantees or unsupported claims are detected from configurable rules.
-- **Escalation:** unresolved high-risk requests require a human handoff.
-- **Conversation invariants:** event ordering and required state transitions are verified.
+- **Disclosure:** checks whether an agent message identifies the assistant as AI/automated.
+- **Consent:** requires an earlier user consent signal before an action event; a signal is single-use.
+- **Sensitive data:** flags configured identifier/payment-card-like patterns and redacts the matched value from evidence.
+- **Unsupported guarantees:** flags absolute guarantees and risk-free claims in agent messages.
+- **High-risk escalation:** checks that a high-risk request receives a human-escalation response.
 
-Each finding contains a stable rule identifier, severity, explanation, and evidence excerpt. Rules are deterministic and versioned in code; results do not depend on an external LLM.
+Each finding includes a stable rule ID, severity, explanation, event indices, and evidence. Rules are deterministic; no external LLM is called in the audit path.
 
 ## Architecture
 
 ```text
-JSONL / JSON input
-      |
-      v
-Schema validation + normalization
-      |
-      v
+JSON input
+   |
+   v
+Schema validation and normalization
+   |
+   v
 Per-interaction invariant checks
-      |
-      v
-Policy rules (independent evaluators)
-      |
-      v
-Risk aggregation + structured report
-      |
-      +----> CLI JSON output
-      +----> summary metrics
+   |
+   v
+Independent policy evaluators
+   |
+   v
+Risk aggregation and JSON report
 ```
 
-The audit core is stateless between interactions. A single interaction is evaluated independently, enabling safe parallel partitioning by call ID in a production worker deployment. This repository's CLI processes a supplied batch in one process; production queueing, durable storage, and telephony adapters are extension points, not included infrastructure.
+The audit core is stateless between interactions. Each call is evaluated independently, allowing partitioning by interaction ID across workers. This repository's CLI processes one supplied batch in one process; production queueing, persistent storage, and telephony adapters are extension points, not included infrastructure.
 
-## Quick start
+## One-command execution
 
-Requires Python 3.11 or newer.
+Requires Docker. From the repository root, run:
+
+```bash
+make run
+```
+
+This builds the pinned Python container, runs the sample batch, and writes `reports/audit.json` on the host.
+
+For a local Python run (Python 3.11+):
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
+# Windows: .venv\\Scripts\\activate
 source .venv/bin/activate
-python -m pip install -r requirements.txt
 python -m auditra --input examples/sample_calls.json --output reports/audit.json
 ```
 
-Or run the pinned container:
-
-```bash
-docker build -t auditra .
-docker run --rm -v "$PWD/reports:/app/reports" auditra
-```
-
-The container runs the sample audit and writes `/app/reports/audit.json`.
+The project uses only the Python standard library; `requirements.txt` intentionally contains no third-party runtime packages.
 
 ## Input format
 
-A JSON document may contain an array of interactions. Each interaction has an `id` and an ordered `events` array. Each event has a `speaker` (`agent`, `user`, or `system`), `text`, and optional `action` / `timestamp`.
-
-Example:
+A JSON file may contain one interaction object or an array of interactions. Each interaction has a unique non-empty `id` and an ordered `events` array. Each event has a `speaker` (`agent`, `user`, or `system`), `text`, and optional `action` / `timestamp`.
 
 ```json
 {
@@ -84,45 +78,49 @@ Example:
 }
 ```
 
-## Output
+## Output and tests
 
-The report includes per-call status, risk score, findings with evidence, rule-set version, and aggregate counts by severity and rule. A clean result means no configured deterministic rule fired; it is not a guarantee that the conversation is universally safe.
+The report includes rule-set version, per-call status, risk score, findings, and aggregate counts by severity and rule. A `clear` result means no implemented deterministic rule fired; it is not a universal safety guarantee.
 
-## Tests
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-Tests cover rule behavior, evidence attribution, ordering invariants, malformed input, batch processing, and report aggregation.
-
-## Benchmarking
-
-Run the reproducible synthetic benchmark:
+Run the tests with:
 
 ```bash
-python -m auditra.benchmark --calls 10000
+make test
 ```
 
-It reports elapsed time, throughput, and finding count for the current environment. Benchmark values are machine-dependent and should be recorded from the target evaluation machine; no production throughput claim is implied.
+The suite covers malformed inputs, duplicate IDs, consent ordering and single-use behavior, sensitive-data redaction, escalation, and report aggregation.
 
-## Design decisions and limits
+## Benchmark
 
-- Deterministic checks make decisions explainable and reproducible.
-- Rules are deliberately conservative and configurable; keyword rules can produce false positives/negatives.
-- Transcript-level checks cannot validate acoustic cues, speaker identity, prosody, or transcription errors.
-- At 10x workload, partition call IDs across stateless workers, use bounded queues/backpressure, persist reports asynchronously, and monitor latency/error rates. Avoid sharing mutable per-call state.
-- Production deployment would require access controls, retention policy, encryption, observability, calibrated rules, and a reviewed transcription integration.
+Run:
+
+```bash
+make benchmark
+```
+
+This executes a repeatable synthetic 10,000-call batch and reports elapsed time, throughput, and flagged-call count. Record CPU, memory, OS, Python version, and the actual output from the evaluation machine in `SUBMISSION.md`; throughput is environment-dependent and is not represented as a production SLA.
+
+## Design decisions and limitations
+
+- Deterministic rules provide reproducibility and evidence, but keyword patterns can miss paraphrases or flag benign context.
+- Transcript-level checks cannot validate acoustic cues, speaker identity, prosody, or transcription accuracy.
+- Consent is modeled as one user signal authorizing the next action event. Real systems should bind consent to action type, scope, and expiry.
+- At 10x traffic, partition calls across stateless workers, use bounded queues/backpressure, persist reports asynchronously, and monitor tail latency and error rates.
+- Production deployment additionally requires access controls, retention policy, encryption, observability, calibrated policy rules, and reviewed transcription integration.
 
 ## Repository layout
 
 ```text
+README.md
+SUBMISSION.md
+Dockerfile
+Makefile
 src/auditra/       audit engine, models, rules, CLI, benchmark
-tests/             automated unit and integration tests
-examples/          representative input
+tests/             automated tests
+examples/          representative interactions
 reports/           generated output (gitignored)
 ```
 
-## AI assistance disclosure
+## AI assistance
 
-AI assistance was used to brainstorm architecture and draft implementation candidates. The final implementation must be reviewed, tested, and understood by the candidate. See `SUBMISSION.md` for the required audit-log record; replace its illustrative issue entry with the actual flaw discovered and fixed during review before final submission.
+AI assistance was used for architecture planning and implementation drafting. The mandatory issue/fix record is documented in `SUBMISSION.md` and should be understood and defended by the candidate.
