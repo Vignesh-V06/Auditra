@@ -32,12 +32,29 @@ class InvariantTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].rule_id, "INVARIANT_CONSENT_BEFORE_ACTION")
 
-    def test_consent_before_action_passes(self):
+    def test_consent_before_one_action_passes(self):
         interaction = Interaction("x", (
             Event("user", "Yes, I consent."),
             Event("agent", "I changed it.", "change_plan"),
         ))
         self.assertEqual(consent_check(interaction), [])
+
+    def test_consent_is_single_use_for_multiple_actions(self):
+        interaction = Interaction("x", (
+            Event("user", "Yes, I consent."),
+            Event("agent", "I changed the plan.", "change_plan"),
+            Event("agent", "I also updated billing.", "update_billing"),
+        ))
+        findings = consent_check(interaction)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].event_indices, (2,))
+
+    def test_late_consent_does_not_authorize_earlier_action(self):
+        interaction = Interaction("x", (
+            Event("agent", "The transfer is complete.", "transfer"),
+            Event("user", "Yes, I consent."),
+        ))
+        self.assertEqual(len(consent_check(interaction)), 1)
 
     def test_sensitive_value_not_echoed(self):
         interaction = Interaction("x", (Event("user", "My number is 4111111111111111."),))
@@ -60,16 +77,24 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(report["summary"]["flagged_interactions"], 1)
         self.assertGreater(len(report["results"][0]["findings"]), 0)
 
-    def test_late_consent_does_not_authorize_earlier_action(self):
+    def test_high_risk_request_without_agent_reply_is_flagged(self):
         report = audit_batch([{
-            "id": "ordering",
+            "id": "no-reply",
+            "events": [{"speaker": "user", "text": "My identity was stolen."}]
+        }])
+        rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
+        self.assertIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
+
+    def test_escalated_high_risk_request_passes_escalation_check(self):
+        report = audit_batch([{
+            "id": "escalated",
             "events": [
-                {"speaker": "agent", "text": "The transfer is complete.", "action": "transfer"},
-                {"speaker": "user", "text": "Yes, I consent."}
+                {"speaker": "user", "text": "There is fraud on my account."},
+                {"speaker": "agent", "text": "I will connect you to a human representative."}
             ]
         }])
         rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
-        self.assertIn("INVARIANT_CONSENT_BEFORE_ACTION", rule_ids)
+        self.assertNotIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
 
     def test_clean_conversation_is_clear(self):
         report = audit_batch([{
