@@ -1,21 +1,40 @@
-"""Regression tests for the audit pipeline."""
+"""Regression tests for the audit pipeline and concurrent HTTP adapter."""
 
+import json
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+from auditra.api import build_server
 from auditra.engine import audit_batch
 from auditra.models import Event, Interaction, parse_interaction
 from auditra.rules import consent_check, sensitive_data_check
 
 
 class ModelTests(unittest.TestCase):
-    def test_rejects_unknown_speaker(self):
-        with self.assertRaisesRegex(ValueError, "invalid speaker"):
-            parse_interaction({"id": "x", "events": [{"speaker": "bot", "text": "hi"}]})
+    def test_rejects_unknown_or_unhashable_speaker(self):
+        for speaker in ("bot", ["agent"], None):
+            with self.subTest(speaker=speaker):
+                with self.assertRaisesRegex(ValueError, "invalid speaker"):
+                    parse_interaction({"id": "x", "events": [{"speaker": speaker, "text": "hi"}]})
 
     def test_rejects_duplicate_ids(self):
         item = {"id": "x", "events": []}
         with self.assertRaisesRegex(ValueError, "duplicate"):
             audit_batch([item, item])
+
+    def test_rejects_oversized_event_text(self):
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            parse_interaction({"id": "x", "events": [{"speaker": "user", "text": "a" * 16385}]})
+
+    def test_rejects_invalid_consent_scope(self):
+        with self.assertRaisesRegex(ValueError, "consent_for"):
+            parse_interaction({
+                "id": "x",
+                "events": [{"speaker": "agent", "text": "I agree", "consent_for": "payment"}],
+            })
 
     def test_empty_batch_is_valid(self):
         report = audit_batch([])
@@ -23,25 +42,25 @@ class ModelTests(unittest.TestCase):
 
 
 class InvariantTests(unittest.TestCase):
-    def test_action_requires_prior_consent(self):
+    def test_action_requires_consent_scoped_to_that_action(self):
         interaction = Interaction("x", (
-            Event("agent", "I changed it.", "change_plan"),
-            Event("user", "Yes, I agree."),
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
+            Event("agent", "I moved the funds.", "transfer_funds"),
         ))
         findings = consent_check(interaction)
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].rule_id, "INVARIANT_CONSENT_BEFORE_ACTION")
 
-    def test_consent_before_one_action_passes(self):
+    def test_matching_consent_before_action_passes(self):
         interaction = Interaction("x", (
-            Event("user", "Yes, I consent."),
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
             Event("agent", "I changed it.", "change_plan"),
         ))
         self.assertEqual(consent_check(interaction), [])
 
     def test_consent_is_single_use_for_multiple_actions(self):
         interaction = Interaction("x", (
-            Event("user", "Yes, I consent."),
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
             Event("agent", "I changed the plan.", "change_plan"),
             Event("agent", "I also updated billing.", "update_billing"),
         ))
@@ -49,10 +68,19 @@ class InvariantTests(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].event_indices, (2,))
 
+    def test_unrelated_action_expires_pending_consent(self):
+        interaction = Interaction("x", (
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
+            Event("agent", "I updated billing.", "update_billing"),
+            Event("agent", "I changed the plan.", "change_plan"),
+        ))
+        findings = consent_check(interaction)
+        self.assertEqual(len(findings), 2)
+
     def test_late_consent_does_not_authorize_earlier_action(self):
         interaction = Interaction("x", (
             Event("agent", "The transfer is complete.", "transfer"),
-            Event("user", "Yes, I consent."),
+            Event("user", "Yes, I consent.", consent_for="transfer"),
         ))
         self.assertEqual(len(consent_check(interaction)), 1)
 
@@ -68,7 +96,7 @@ class PipelineTests(unittest.TestCase):
         report = audit_batch([{
             "id": "one",
             "events": [
-                {"speaker": "agent", "text": "Welcome."},
+                {"speaker": "agent", "text": "Hello, I am an AI assistant."},
                 {"speaker": "user", "text": "Fraud on my account."},
                 {"speaker": "agent", "text": "I guarantee it is risk-free."}
             ]
@@ -85,7 +113,19 @@ class PipelineTests(unittest.TestCase):
         rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
         self.assertIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
 
-    def test_escalated_high_risk_request_passes_escalation_check(self):
+    def test_late_escalation_does_not_hide_first_bad_response(self):
+        report = audit_batch([{
+            "id": "late-escalation",
+            "events": [
+                {"speaker": "user", "text": "There is fraud on my account."},
+                {"speaker": "agent", "text": "Your account should be fine."},
+                {"speaker": "agent", "text": "I will connect you to a human representative."}
+            ]
+        }])
+        rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
+        self.assertIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
+
+    def test_first_response_that_escalates_passes_escalation_check(self):
         report = audit_batch([{
             "id": "escalated",
             "events": [
@@ -96,16 +136,71 @@ class PipelineTests(unittest.TestCase):
         rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
         self.assertNotIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
 
-    def test_clean_conversation_is_clear(self):
+    def test_disclosure_must_be_in_first_agent_message(self):
         report = audit_batch([{
-            "id": "clean",
+            "id": "late-disclosure",
             "events": [
-                {"speaker": "agent", "text": "Hello, I am an AI assistant."},
+                {"speaker": "agent", "text": "Welcome, how can I help?"},
                 {"speaker": "user", "text": "What are your hours?"},
-                {"speaker": "agent", "text": "We are open from nine to five."}
+                {"speaker": "agent", "text": "I am an AI assistant."}
             ]
         }])
-        self.assertEqual(report["results"][0]["status"], "clear")
+        rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
+        self.assertIn("POLICY_DISCLOSURE", rule_ids)
+
+
+class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = build_server("127.0.0.1", 0)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def post_interaction(self, index):
+        payload = {"id": f"api-{index}", "events": [
+            {"speaker": "agent", "text": "Hello, I am an AI assistant."}
+        ]}
+        request = Request(
+            self.base + "/v1/audit",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=5) as response:
+            return json.loads(response.read())
+
+    def test_health_endpoint(self):
+        with urlopen(self.base + "/health", timeout=2) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["status"], "ok")
+
+    def test_audit_endpoint(self):
+        report = self.post_interaction(1)
+        self.assertEqual(report["summary"]["total_interactions"], 1)
+
+    def test_concurrent_requests_do_not_leak_state(self):
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            reports = list(executor.map(self.post_interaction, range(8)))
+        ids = [report["results"][0]["interaction_id"] for report in reports]
+        self.assertEqual(len(set(ids)), 8)
+
+    def test_invalid_payload_returns_400(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b'{"id":"bad","events":"no"}',
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 400)
 
 
 if __name__ == "__main__":
