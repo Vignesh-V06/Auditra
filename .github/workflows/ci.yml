@@ -12,6 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +33,8 @@ jobs:
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Run sample audit
         run: PYTHONPATH=src python -m auditra --input examples/sample_calls.json --output reports/audit.json
-      - name: Verify JSON report
-        run: python -c "import json; d=json.load(open('reports/audit.json')); assert d['summary']['total_interactions'] == 2; print(d['summary'])"
-      - name: Run synthetic benchmark
-        run: PYTHONPATH=src python -m auditra.benchmark --calls 10000
+      - name: Verify JSON report and redaction
+        run: |
+          python -c "import json; from pathlib import Path; p=Path('reports/audit.json'); d=json.loads(p.read_text()); assert d['summary']['total_interactions'] == 2; assert '4111111111111111' not in p.read_text(); print(d['summary'])"
+      - name: Run 100,000-call synthetic benchmark
+        run: PYTHONPATH=src python -m auditra.benchmark --calls 100000
