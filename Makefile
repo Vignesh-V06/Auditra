@@ -2,7 +2,7 @@ PYTHON ?= python3
 IMAGE ?= auditra
 CALLS ?= 10000
 
-.PHONY: run test benchmark
+.PHONY: run test benchmark serve
 run:
 	mkdir -p reports
 	docker build -t $(IMAGE) .
@@ -13,3 +13,6 @@ test:
 
 benchmark:
 	PYTHONPATH=src $(PYTHON) -m auditra.benchmark --calls $(CALLS)
+
+serve:
+	PYTHONPATH=src $(PYTHON) -m auditra.api --host 127.0.0.1 --port 8080
