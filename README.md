@@ -123,7 +123,14 @@ Run:
 make benchmark
 ```
 
-This executes a deterministic mixed five-profile synthetic 100,000-call workload and reports elapsed time, call throughput, event throughput, flagged-call count, and findings. The benchmark measures in-memory audit execution; generating the synthetic workload is excluded from the timed interval. Results are machine-dependent and are not a production SLA.
+This executes a deterministic mixed five-profile synthetic 100,000-call workload and reports elapsed time, call throughput, event throughput, flagged-call count, and findings. CI measured:
+
+| Runtime | 100,000 calls / 340,000 events | Calls/s | Events/s |
+|---|---:|---:|---:|
+| Python 3.11.18 | 3.429778 s | 29,156.40 | 99,131.77 |
+| Python 3.12.16 | 2.766943 s | 36,140.97 | 122,879.31 |
+
+Both hosted-runner samples reported 80,000 flagged calls and 100,000 findings. The runner was Ubuntu 26.04.1 x86_64 (Linux 7.0.0-1020-azure), 4 vCPUs, approximately 16 GB RAM. The benchmark measures in-memory audit execution; synthetic input generation is excluded from the timed interval. The 80% flagged ratio is an artifact of deliberately chosen test profiles, not real-world prevalence or precision/recall. Results are machine-dependent and are not a production SLA.
 
 ## Design decisions and limitations
 
