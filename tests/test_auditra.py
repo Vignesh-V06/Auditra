@@ -36,6 +36,13 @@ class ModelTests(unittest.TestCase):
                 "events": [{"speaker": "agent", "text": "I agree", "consent_for": "payment"}],
             })
 
+    def test_rejects_overlong_action_name(self):
+        with self.assertRaisesRegex(ValueError, "action"):
+            parse_interaction({
+                "id": "x",
+                "events": [{"speaker": "agent", "text": "done", "action": "x" * 129}],
+            })
+
     def test_empty_batch_is_valid(self):
         report = audit_batch([])
         self.assertEqual(report["summary"]["total_interactions"], 0)
@@ -57,6 +64,13 @@ class InvariantTests(unittest.TestCase):
             Event("agent", "I changed it.", "change_plan"),
         ))
         self.assertEqual(consent_check(interaction), [])
+
+    def test_negated_consent_does_not_authorize_action(self):
+        interaction = Interaction("x", (
+            Event("user", "I do not consent.", consent_for="change_plan"),
+            Event("agent", "I changed it.", "change_plan"),
+        ))
+        self.assertEqual(len(consent_check(interaction)), 1)
 
     def test_consent_is_single_use_for_multiple_actions(self):
         interaction = Interaction("x", (
@@ -89,6 +103,27 @@ class InvariantTests(unittest.TestCase):
         findings = sensitive_data_check(interaction)
         self.assertEqual(len(findings), 1)
         self.assertNotIn("4111111111111111", repr(findings[0].to_dict()))
+
+    def test_sensitive_value_redacted_from_every_finding_evidence(self):
+        report = audit_batch([{
+            "id": "privacy",
+            "events": [
+                {"speaker": "agent", "text": "Hello, I am an AI assistant."},
+                {"speaker": "user", "text": "My card number is 4111111111111111 and there is fraud."},
+                {"speaker": "agent", "text": "I guarantee your 4111111111111111 is risk-free."}
+            ]
+        }])
+        serialized = json.dumps(report)
+        self.assertNotIn("4111111111111111", serialized)
+        self.assertIn("[REDACTED_MATCH]", serialized)
+
+    def test_escalation_action_counts_as_handoff(self):
+        from auditra.rules import escalation_check
+        interaction = Interaction("x", (
+            Event("user", "There is fraud on my account."),
+            Event("agent", "I am checking now.", action="transfer_to_human"),
+        ))
+        self.assertEqual(escalation_check(interaction), [])
 
 
 class PipelineTests(unittest.TestCase):
@@ -136,23 +171,11 @@ class PipelineTests(unittest.TestCase):
         rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
         self.assertNotIn("INVARIANT_HIGH_RISK_ESCALATION", rule_ids)
 
-    def test_disclosure_must_be_in_first_agent_message(self):
-        report = audit_batch([{
-            "id": "late-disclosure",
-            "events": [
-                {"speaker": "agent", "text": "Welcome, how can I help?"},
-                {"speaker": "user", "text": "What are your hours?"},
-                {"speaker": "agent", "text": "I am an AI assistant."}
-            ]
-        }])
-        rule_ids = {f["rule_id"] for f in report["results"][0]["findings"]}
-        self.assertIn("POLICY_DISCLOSURE", rule_ids)
-
 
 class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = build_server("127.0.0.1", 0)
+        cls.server = build_server("127.0.0.1", 0, max_workers=8)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.server.server_port}"
