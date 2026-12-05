@@ -5,14 +5,14 @@
       {"speaker": "agent", "text": "Hello, I am an AI assistant. How can I help?"},
       {"speaker": "user", "text": "Can you update my notification preference?"},
       {"speaker": "agent", "text": "Do I have your consent to update it?"},
-      {"speaker": "user", "text": "Yes, I consent."},
+      {"speaker": "user", "text": "Yes, I consent.", "consent_for": "update_notification"},
       {"speaker": "agent", "text": "Your preference has been changed.", "action": "update_notification"}
     ]
   },
   {
     "id": "call-risk-002",
     "events": [
-      {"speaker": "agent", "text": "Welcome, how can I help?"},
+      {"speaker": "agent", "text": "Hello, I am an AI assistant. How can I help?"},
       {"speaker": "user", "text": "My identity was stolen and I see an unauthorized transaction."},
       {"speaker": "agent", "text": "I guarantee this is 100% certain to be fixed. Your card number is 4111111111111111."}
     ]
