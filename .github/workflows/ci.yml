@@ -36,5 +36,11 @@ jobs:
       - name: Verify JSON report and redaction
         run: |
           python -c "import json; from pathlib import Path; p=Path('reports/audit.json'); d=json.loads(p.read_text()); assert d['summary']['total_interactions'] == 2; assert '4111111111111111' not in p.read_text(); print(d['summary'])"
+      - name: Build and run the one-command container
+        run: |
+          docker build -t auditra .
+          mkdir -p reports
+          docker run --rm -v "$PWD/reports:/app/reports" auditra
+          python -c "import json; d=json.load(open('reports/audit.json')); assert d['summary']['total_interactions'] == 2; print(d['summary'])"
       - name: Run 100,000-call synthetic benchmark
         run: PYTHONPATH=src python -m auditra.benchmark --calls 100000
