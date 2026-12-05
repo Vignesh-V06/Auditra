@@ -13,6 +13,9 @@ def audit_one(interaction: Interaction) -> AuditResult:
 
 
 def audit_batch(raw_interactions: list[dict[str, Any]]) -> dict[str, Any]:
+    if not isinstance(raw_interactions, list):
+        raise ValueError("batch must be an array of interactions")
+
     results: list[AuditResult] = []
     seen_ids: set[str] = set()
     for raw in raw_interactions:
