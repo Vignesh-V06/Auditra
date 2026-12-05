@@ -2,7 +2,7 @@
 
 **Auditable safety verification for autonomous voice-agent interactions.**
 
-Auditra is a deterministic, explainable audit pipeline for reviewing voice-agent conversation transcripts against policy rules and safety invariants. It validates interaction records, evaluates independent checks, produces evidence-backed findings, and summarizes risk across a batch. A small concurrent HTTP adapter supports continuous ingestion from upstream voice-agent/transcription systems.
+Auditra is a deterministic, explainable audit pipeline for reviewing voice-agent conversation transcripts against policy rules and safety invariants. It validates interaction records, evaluates independent checks, produces evidence-backed findings, and summarizes risk across a batch. A bounded-concurrency HTTP adapter supports continuous ingestion from upstream voice-agent/transcription systems.
 
 > **Scope:** Auditra audits transcript/event data. Speech-to-text and live telephony ingestion are integration boundaries, not included functionality.
 
@@ -13,12 +13,12 @@ Autonomous voice agents can violate policy or safety requirements across a targe
 ## What it checks
 
 - **Disclosure:** requires the first agent message to identify the assistant as AI/automated.
-- **Consent:** requires an earlier, explicit user consent signal scoped to the exact action; each consent grant is single-use.
-- **Sensitive data:** flags configured identifier/payment-card-like patterns and redacts the matched value from evidence.
+- **Consent:** requires earlier, affirmative user consent scoped to the exact action; each grant is single-use and expires at the next action event.
+- **Sensitive data:** flags configured identifier/payment-card-like patterns and redacts them from all finding evidence.
 - **Unsupported guarantees:** flags absolute guarantees and risk-free claims in agent messages.
-- **High-risk escalation:** requires the first agent response to a high-risk request to initiate human escalation.
+- **High-risk escalation:** requires the first agent response to a high-risk request to initiate a human handoff, either in its wording or its action metadata.
 
-Each finding includes a stable rule ID, severity, explanation, event indices, and evidence. Rules are deterministic; no external LLM is called in the audit path.
+Each finding includes a stable rule ID, severity, explanation, event indices, and sanitized evidence. Rules are deterministic; no external LLM is called in the audit path.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ Voice agent / transcription adapter
      Risk scoring + report
 ```
 
-The audit core is stateless between interactions. The HTTP adapter uses a threaded server, so independent requests can be handled concurrently without sharing audit state. Each call can be partitioned by interaction ID across workers. This repository does not include a durable queue, database, telephony connector, or speech-to-text engine.
+The audit core is stateless between interactions. The HTTP server caps concurrent request handlers (default 32) and uses a bounded listen backlog. Each call can be partitioned by interaction ID across workers. This repository does not include a durable queue, database, telephony connector, or speech-to-text engine.
 
 ## One-command execution
 
@@ -71,7 +71,7 @@ The project uses only the Python standard library; `requirements.txt` intentiona
 Run the concurrent HTTP adapter locally:
 
 ```bash
-PYTHONPATH=src python -m auditra.api --host 127.0.0.1 --port 8080
+PYTHONPATH=src python -m auditra.api --host 127.0.0.1 --port 8080 --max-workers 32
 ```
 
 Health check: `GET /health`
@@ -88,7 +88,7 @@ The API accepts JSON up to 8 MiB and returns a structured report. Invalid JSON o
 
 ## Input format
 
-A JSON file/request may contain one interaction object or an array of interactions. Each interaction has a unique non-empty `id` and an ordered `events` array. Each event has a `speaker` (`agent`, `user`, or `system`), `text`, and optional `action`, `timestamp`, and `consent_for`. A consent event must be a user event, contain an affirmative consent phrase, and set `consent_for` to the exact action name.
+A JSON file/request may contain one interaction object or an array of interactions. Each interaction has a unique non-empty `id` and an ordered `events` array. Each event has a `speaker` (`agent`, `user`, or `system`), `text`, and optional `action`, `timestamp`, and `consent_for`. A consent event must be a user event, contain affirmative consent language, and set `consent_for` to the exact action name.
 
 ```json
 {
@@ -113,7 +113,7 @@ Run the tests with:
 make test
 ```
 
-The suite covers malformed inputs, duplicate IDs, consent ordering/scope/single-use behavior, sensitive-data redaction, early disclosure, first-response escalation, HTTP success/error handling, and report aggregation.
+The suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, and report aggregation.
 
 ## Benchmark
 
@@ -123,15 +123,15 @@ Run:
 make benchmark
 ```
 
-This executes a deterministic synthetic 10,000-call batch and reports elapsed time, throughput, and flagged-call count. Record the actual elapsed time, CPU, memory, OS, and Python version from the evaluation environment in `SUBMISSION.md`; throughput is environment-dependent and is not represented as a production SLA.
+This executes a deterministic mixed five-profile synthetic 100,000-call workload and reports elapsed time, call throughput, event throughput, flagged-call count, and findings. The benchmark measures in-memory audit execution; generating the synthetic workload is excluded from the timed interval. Results are machine-dependent and are not a production SLA.
 
 ## Design decisions and limitations
 
 - Deterministic rules provide reproducibility and evidence, but keyword patterns can miss paraphrases or flag benign context.
-- Consent grants must carry an explicit `consent_for` action key. Production systems should bind consent to action parameters, user identity, scope, and expiry, not just an action name.
+- Consent grants carry an explicit `consent_for` action key. Production systems should bind consent to full action parameters, user identity, scope, and expiry, not just an action name.
 - Transcript-level checks cannot validate acoustic cues, speaker identity, prosody, or transcription accuracy.
-- The API has no authentication, persistence, rate limiting, or durable queue. Those are mandatory before internet-facing production use.
-- At 10x traffic, the likely bottlenecks are request parsing, batch memory, regex execution, and report serialization. Stream/chunk requests, shard calls across stateless workers, apply bounded queues/backpressure, and persist reports asynchronously.
+- The API has no authentication, durable persistence, or rate limiting. Those are mandatory before internet-facing production use.
+- At 10x load, likely bottlenecks are request parsing, batch memory, regex evaluation, and report serialization; stream/chunk requests, shard calls across stateless workers, apply bounded queues/backpressure, and persist reports asynchronously.
 
 ## Repository layout
 
