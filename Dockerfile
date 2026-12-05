@@ -1,4 +1,4 @@
-FROM python:3.12.8-slim-bookworm
+FROM python:3.12.16-slim-bookworm
 WORKDIR /app
 COPY src/ /app/src/
 COPY examples/ /app/examples/
