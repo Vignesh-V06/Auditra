@@ -31,6 +31,10 @@ jobs:
           python -c "import os, platform; print('platform=', platform.platform()); print('cpu_count=', os.cpu_count()); print('memory_bytes=', os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES'))"
       - name: Run unit and invariant tests
         run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Evaluate labelled detection-quality dataset
+        run: |
+          PYTHONPATH=src python -m auditra.evaluation --input examples/evaluation_dataset.json --output reports/evaluation.json
+          python -c "import json; d=json.load(open('reports/evaluation.json')); assert d['evaluation']['total_interactions'] == 100; assert d['call_level']['accuracy'] == 1.0; assert d['call_level']['f1_score'] == 1.0; assert d['risk_score_roc']['auc'] == 1.0; assert all(v['f1_score'] == 1.0 for v in d['rule_level'].values()); print('call_level=', d['call_level']); print('rule_level_macro_average=', d['rule_level_macro_average']); print('risk_score_roc_auc=', d['risk_score_roc']['auc'])"
       - name: Run sample audit
         run: PYTHONPATH=src python -m auditra --input examples/sample_calls.json --output reports/audit.json
       - name: Verify JSON report and redaction
