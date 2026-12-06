@@ -2,7 +2,7 @@ Submission Header: Problem 4 — AI Voice Agent Safety & Invariant Verification
 Candidate Name: Vignesh V.
 Institution & Roll Identifier: VIT Vellore | 23BCE0983
 GitHub Repository Link: https://github.com/Vignesh-V06/Auditra
-Target Commit Hash: [Insert frozen target commit SHA before submission]
+Target Commit Hash: 7310a3789077d581bdc4cffa4771b6836c325feb
 
 ## 1. Problem Definition
 
