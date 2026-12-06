@@ -113,6 +113,20 @@ Run the tests with:
 make test
 ```
 
+## Detection-quality evaluation
+
+Auditra includes a separate labelled evaluation harness. Run it with:
+
+```bash
+make evaluate
+```
+
+This evaluates the 100-case curated synthetic dataset in `examples/evaluation_dataset.json` and writes `reports/evaluation.json`. Each fixture declares its expected rule IDs independently of the audit output. The evaluator compares those labels with the findings produced by Auditra.
+
+The report includes a call-level confusion matrix and accuracy, precision, recall, F1-score, specificity, false-positive rate, and false-negative rate. It also reports the same metrics for each of the five rules, plus rule-level macro and micro averages. ROC points and ROC-AUC are calculated from the existing heuristic `risk_score`; that score is an ordinal ranking signal, **not** a calibrated probability.
+
+The fixture set contains 10 positive and 10 negative examples for each implemented rule. It is designed to exercise the current deterministic rule contract, including negative wording and compliant controls. These are hand-authored synthetic examples, not a representative sample of real customer conversations. Consequently, the resulting metrics demonstrate consistency against this curated test set; they must not be presented as real-world detection accuracy, production precision/recall, or evidence of performance on unseen traffic. Add independently reviewed and representative labelled transcripts before making those claims.
+
 The 42-test suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/withdrawal/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, HTTP protocol boundaries, and report aggregation.
 
 ## Benchmark
