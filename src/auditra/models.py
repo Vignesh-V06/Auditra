@@ -96,10 +96,14 @@ def parse_interaction(raw: dict[str, Any]) -> Interaction:
         timestamp = item.get("timestamp")
         consent_for = item.get("consent_for")
         if action is not None and (
-            not isinstance(action, str) or not action.strip() or len(action) > MAX_ACTION_LENGTH
+            speaker != "agent"
+            or not isinstance(action, str)
+            or not action.strip()
+            or len(action) > MAX_ACTION_LENGTH
         ):
             raise ValueError(
-                f"{interaction_id}: event {index}.action must be 1-{MAX_ACTION_LENGTH} characters"
+                f"{interaction_id}: event {index}.action must be a 1-{MAX_ACTION_LENGTH} character "
+                "action name on an agent event"
             )
         if timestamp is not None and not isinstance(timestamp, str):
             raise ValueError(f"{interaction_id}: event {index}.timestamp must be a string")
