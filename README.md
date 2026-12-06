@@ -84,7 +84,7 @@ curl -X POST http://127.0.0.1:8080/v1/audit \
   -d @examples/sample_calls.json
 ```
 
-The API accepts JSON up to 8 MiB and returns a structured report. Invalid JSON or invalid interaction data receives HTTP 400; oversized request bodies receive HTTP 413. The API is an unauthenticated local integration boundary for this assignment, not an internet-exposed production service.
+The API accepts only `application/json`, requires one valid decimal `Content-Length`, and accepts bodies up to 8 MiB. It rejects malformed/duplicate lengths and invalid payloads with HTTP 400, missing lengths with HTTP 411, unsupported media types with HTTP 415, oversized bodies with HTTP 413, unsupported transfer encodings with HTTP 501, and unsupported methods with HTTP 405. Socket reads have a 10-second timeout. Rejected requests with unread bodies close the connection. The API is an unauthenticated local integration boundary for this assignment, not an internet-exposed production service.
 
 ## Input format
 
@@ -113,7 +113,7 @@ Run the tests with:
 make test
 ```
 
-The suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, and report aggregation.
+The 42-test suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/withdrawal/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, HTTP protocol boundaries, and report aggregation.
 
 ## Benchmark
 
@@ -127,10 +127,10 @@ This executes a deterministic mixed five-profile synthetic 100,000-call workload
 
 | Runtime | 100,000 calls / 340,000 events | Calls/s | Events/s |
 |---|---:|---:|---:|
-| Python 3.11.18 | 3.429778 s | 29,156.40 | 99,131.77 |
-| Python 3.12.16 | 2.766943 s | 36,140.97 | 122,879.31 |
+| Python 3.11.18 | 2.897431 s | 34,513.34 | 117,345.35 |
+| Python 3.12.16 | 3.217419 s | 31,080.82 | 105,674.78 |
 
-Both hosted-runner samples reported 80,000 flagged calls and 100,000 findings. The runner was Ubuntu 26.04.1 x86_64 (Linux 7.0.0-1020-azure), 4 vCPUs, approximately 16 GB RAM. The benchmark measures in-memory audit execution; synthetic input generation is excluded from the timed interval. The 80% flagged ratio is an artifact of deliberately chosen test profiles, not real-world prevalence or precision/recall. Results are machine-dependent and are not a production SLA.
+Both hosted-runner samples reported 80,000 flagged calls and 100,000 findings. The runner was Ubuntu 26.04.1 x86_64 (Linux 7.0.0-1020-azure), 4 vCPUs, and 16,759,431,168 bytes of reported memory. The benchmark measures in-memory audit execution; synthetic input generation is excluded from the timed interval. The 80% flagged ratio is an artifact of deliberately chosen test profiles, not real-world prevalence or precision/recall. Results are machine-dependent and are not a production SLA.
 
 ## Design decisions and limitations
 
