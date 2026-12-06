@@ -127,7 +127,9 @@ The report includes a call-level confusion matrix and accuracy, precision, recal
 
 The fixture set contains 10 positive and 10 negative examples for each implemented rule. It is designed to exercise the current deterministic rule contract, including negative wording and compliant controls. These are hand-authored synthetic examples, not a representative sample of real customer conversations. Consequently, the resulting metrics demonstrate consistency against this curated test set; they must not be presented as real-world detection accuracy, production precision/recall, or evidence of performance on unseen traffic. Add independently reviewed and representative labelled transcripts before making those claims.
 
-The 42-test suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/withdrawal/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, HTTP protocol boundaries, and report aggregation.
+The latest CI evaluation (run [47620241665](https://github.com/Vignesh-V06/Auditra/actions/runs/47620241665)) reports a call-level matrix of `[[50, 0], [0, 50]]` (TN/FP on the first row, FN/TP on the second), with 1.000 accuracy, precision, recall, F1-score, and specificity; ROC-AUC from the heuristic risk score is 1.000. Each rule has 10 true positives and 90 true negatives in this fixture set. These perfect scores reflect the curated, deterministic regression fixtures and are not evidence of real-world generalization.
+
+The 53-test suite covers malformed inputs, duplicate IDs, consent ordering/scope/negation/withdrawal/single-use behavior, cross-rule sensitive-data redaction, early disclosure, first-response escalation, bounded concurrent API handling, HTTP protocol boundaries, report aggregation, evaluation input validation, metric edge cases, and ROC analysis.
 
 ## Benchmark
 
