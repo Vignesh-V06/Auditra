@@ -37,6 +37,14 @@ class AuditHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "not_found"})
             return
 
+        content_type = self.headers.get_content_type()
+        if content_type != "application/json":
+            self._send_json(415, {"error": "unsupported_media_type", "expected": "application/json"})
+            return
+        if self.headers.get("Transfer-Encoding"):
+            self._send_json(501, {"error": "transfer_encoding_not_supported"})
+            return
+
         length_header = self.headers.get("Content-Length")
         try:
             length = int(length_header) if length_header is not None else -1
