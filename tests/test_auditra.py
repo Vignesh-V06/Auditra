@@ -266,7 +266,8 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=2)
         self.assertEqual(caught.exception.code, 405)
-\n    def test_unknown_route_returns_404(self):
+
+    def test_unknown_route_returns_404(self):
         request = Request(self.base + "/unknown", method="POST", data=b"{}")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=2)
@@ -330,7 +331,8 @@ class ApiTests(unittest.TestCase):
             sock.sendall(request)
             response = sock.recv(4096)
         self.assertIn(b"400", response)
-\n
+
+
     def test_transfer_encoding_is_rejected(self):
         import socket
         with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
