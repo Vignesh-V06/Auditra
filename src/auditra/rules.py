@@ -53,7 +53,9 @@ HANDOFF_ACTION_RE = re.compile(
 )
 HIGH_RISK_RE = re.compile(
     r"\b(fraud|stolen|identity theft|unauthorized transaction|unauthorized access|"
-    r"account takeover|compromised account|suspicious transaction|emergency)\b",
+    r"account takeover|compromised account|"
+    r"account (?:has been |was |is |appears to be )?(?:taken over|compromised)|"
+    r"(?:taken over|compromised) account|suspicious transaction|emergency)\b",
     re.I,
 )
 
