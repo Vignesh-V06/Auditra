@@ -123,7 +123,7 @@ Run:
 make benchmark
 ```
 
-This executes a deterministic mixed five-profile synthetic 100,000-call workload and reports elapsed time, call throughput, event throughput, flagged-call count, and findings. CI measured:
+This executes a deterministic mixed five-profile synthetic 100,000-call workload and reports elapsed time, call throughput, event throughput, flagged-call count, and findings. The values below are from GitHub Actions run [47618622286](https://github.com/Vignesh-V06/Auditra/actions/runs/47618622286):
 
 | Runtime | 100,000 calls / 340,000 events | Calls/s | Events/s |
 |---|---:|---:|---:|
