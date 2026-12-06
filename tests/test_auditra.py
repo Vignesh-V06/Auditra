@@ -236,7 +236,7 @@ class ApiTests(unittest.TestCase):
         # urllib normally supplies Content-Length; exercise handler via raw socket.
         import socket
         with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
-            sock.sendall(b"POST /v1/audit HTTP/1.1\\r\\nHost: localhost\\r\\nContent-Type: application/json\\r\\nConnection: close\\r\\n\\r\\n")
+            sock.sendall(b"POST /v1/audit HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n")
             response = sock.recv(4096)
         self.assertIn(b"411", response)
 
