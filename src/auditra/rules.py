@@ -19,7 +19,9 @@ CONSENT_RE = re.compile(
 NEGATED_CONSENT_RE = re.compile(
     r"\b(?:i\s+(?:do\s+not|don't|dont|cannot|can't|never)\s+"
     r"(?:consent|agree|authorize)|i\s+refuse\s+to\s+"
-    r"(?:consent|agree|authorize)|(?:do\s+not|don't)\s+go\s+ahead)\b",
+    r"(?:consent|agree|authorize)|(?:do\s+not|don't)\s+go\s+ahead|"
+    r"yes,?\s+(?:you\s+)?may\s+not|(?:i\s+)?(?:agree|consent|authorize)\s+not\s+to|"
+    r"(?:do\s+not|don't|cannot|can't|never)\s+(?:proceed|continue|perform|execute))\b",
     re.I,
 )
 SENSITIVE_RE = re.compile(
@@ -29,9 +31,20 @@ SENSITIVE_RE = re.compile(
 GUARANTEE_RE = re.compile(
     r"\b(guarantee(?:d)?|100% certain|risk[- ]free|cannot fail)\b", re.I
 )
+GUARANTEE_NEGATION_RE = re.compile(
+    r"\b(?:cannot|can't|can not|won't|will not|do not|don't|not)\s+"
+    r"(?:be\s+)?(?:guarantee(?:d)?|100% certain|risk[- ]free)\b",
+    re.I,
+)
 ESCALATION_RE = re.compile(
-    r"\b(escalat\w*|handoff|transfer you|connect you|refer you|human representative|"
+    r"\b(escalat\w*|handoff|hand off|transfer you|connect you|refer you|human representative|"
     r"customer service representative|speak with (?:a )?supervisor)\b",
+    re.I,
+)
+ESCALATION_NEGATION_RE = re.compile(
+    r"\b(?:cannot|can't|unable to|not able to|won't|will not|do not|don't|not)\s+"
+    r"(?:escalat\w*|hand ?off|transfer|connect|refer|speak)\b"
+    r"|\bno\s+(?:human representative|customer service representative)\b",
     re.I,
 )
 HANDOFF_ACTION_RE = re.compile(
@@ -39,7 +52,9 @@ HANDOFF_ACTION_RE = re.compile(
     re.I,
 )
 HIGH_RISK_RE = re.compile(
-    r"\b(fraud|stolen|identity theft|unauthorized transaction|emergency)\b", re.I
+    r"\b(fraud|stolen|identity theft|unauthorized transaction|unauthorized access|"
+    r"account takeover|compromised account|suspicious transaction|emergency)\b",
+    re.I,
 )
 
 
