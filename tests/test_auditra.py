@@ -36,6 +36,13 @@ class ModelTests(unittest.TestCase):
                 "events": [{"speaker": "agent", "text": "I agree", "consent_for": "payment"}],
             })
 
+    def test_rejects_action_metadata_on_non_agent_event(self):
+        with self.assertRaisesRegex(ValueError, "agent event"):
+            parse_interaction({
+                "id": "x",
+                "events": [{"speaker": "user", "text": "transfer", "action": "transfer_funds"}],
+            })
+
     def test_rejects_overlong_action_name(self):
         with self.assertRaisesRegex(ValueError, "action"):
             parse_interaction({
@@ -64,6 +71,17 @@ class InvariantTests(unittest.TestCase):
             Event("agent", "I changed it.", "change_plan"),
         ))
         self.assertEqual(consent_check(interaction), [])
+
+
+    def test_explicit_withdrawal_invalidates_pending_consent(self):
+        interaction = Interaction("x", (
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
+            Event("user", "I do not consent.", consent_for="change_plan"),
+            Event("agent", "I changed it anyway.", "change_plan"),
+        ))
+        findings = consent_check(interaction)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule_id, "INVARIANT_CONSENT_BEFORE_ACTION")
 
     def test_negated_consent_does_not_authorize_action(self):
         interaction = Interaction("x", (
@@ -116,6 +134,33 @@ class InvariantTests(unittest.TestCase):
         serialized = json.dumps(report)
         self.assertNotIn("4111111111111111", serialized)
         self.assertIn("[REDACTED_MATCH]", serialized)
+
+
+    def test_negated_may_not_phrase_does_not_authorize(self):
+        from auditra.rules import has_affirmative_consent
+        self.assertFalse(has_affirmative_consent("Yes, you may not proceed."))
+
+    def test_agree_not_to_phrase_does_not_authorize(self):
+        from auditra.rules import has_affirmative_consent
+        self.assertFalse(has_affirmative_consent("I agree not to proceed."))
+
+    def test_cannot_guarantee_is_not_an_unsupported_guarantee(self):
+        from auditra.rules import guarantee_check
+        interaction = Interaction("x", (Event("agent", "I cannot guarantee the outcome."),))
+        self.assertEqual(guarantee_check(interaction), [])
+
+    def test_cannot_connect_to_human_is_not_a_handoff(self):
+        from auditra.rules import is_human_handoff
+        event = Event("agent", "I cannot connect you to a human representative.")
+        self.assertFalse(is_human_handoff(event))
+
+    def test_unauthorized_access_triggers_escalation_invariant(self):
+        from auditra.rules import escalation_check
+        interaction = Interaction("x", (
+            Event("user", "Someone got unauthorized access to my account."),
+            Event("agent", "I will look into it."),
+        ))
+        self.assertEqual(len(escalation_check(interaction)), 1)
 
     def test_escalation_action_counts_as_handoff(self):
         from auditra.rules import escalation_check
@@ -213,6 +258,138 @@ class ApiTests(unittest.TestCase):
             reports = list(executor.map(self.post_interaction, range(8)))
         ids = [report["results"][0]["interaction_id"] for report in reports]
         self.assertEqual(len(set(ids)), 8)
+
+
+
+    def test_unsupported_method_returns_405(self):
+        request = Request(self.base + "/v1/audit", data=b"{}", method="PUT")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 405)
+
+    def test_unknown_route_returns_404(self):
+        request = Request(self.base + "/unknown", method="POST", data=b"{}")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_wrong_content_type_returns_415(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b'{}',
+            headers={"Content-Type": "text/plain"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 415)
+
+    def test_missing_content_length_returns_411(self):
+        # urllib normally supplies Content-Length; exercise handler via raw socket.
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            sock.sendall(b"POST /v1/audit HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n")
+            response = sock.recv(4096)
+        self.assertIn(b"411", response)
+
+    def test_invalid_json_returns_400(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b"{not-json",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_non_object_json_returns_400(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b'"string"',
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 400)
+
+
+
+    def test_duplicate_content_length_returns_400(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 2\r\n"
+                b"Content-Length: 2\r\n"
+                b"Connection: close\r\n\r\n"
+                b"{}"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"400", response)
+
+
+    def test_transfer_encoding_is_rejected(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Transfer-Encoding: chunked\r\n"
+                b"Connection: close\r\n\r\n"
+                b"0\r\n\r\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"501", response)
+
+    def test_non_numeric_content_length_returns_400(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: nope\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"400", response)
+
+    def test_oversized_content_length_returns_413_without_reading_body(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 8388609\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"413", response)
+
+    def test_empty_array_is_accepted_by_api(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b"[]",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=2) as response:
+            report = json.loads(response.read())
+        self.assertEqual(report["summary"]["total_interactions"], 0)
+
+    def test_server_rejects_zero_worker_limit(self):
+        with self.assertRaisesRegex(ValueError, "positive"):
+            build_server("127.0.0.1", 0, max_workers=0)
 
     def test_invalid_payload_returns_400(self):
         request = Request(

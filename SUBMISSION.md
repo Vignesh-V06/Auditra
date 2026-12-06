@@ -30,7 +30,7 @@ Checks include unique non-empty interaction IDs, valid speaker roles, bounded ev
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-CI ran 23 tests successfully on both Python 3.11.18 and 3.12.16. A mixed five-profile synthetic workload processed 100,000 calls / 340,000 events. Python 3.11: 3.429778 s, 29,156.40 calls/s, 99,131.77 events/s. Python 3.12: 2.766943 s, 36,140.97 calls/s, 122,879.31 events/s. Both runs recorded 80,000 flagged calls and 100,000 findings. Runner: Ubuntu 26.04.1 x86_64, Linux 7.0.0-1020-azure, 4 vCPUs, approximately 16 GB RAM. This is a synthetic in-memory microbenchmark; the 80% flagged ratio is determined by the deliberately mixed test profiles and is not real-world prevalence or model accuracy.
+CI ran 42 tests successfully on both Python 3.11.18 and 3.12.16, including API protocol and adversarial-language cases. A mixed five-profile synthetic workload processed 100,000 calls / 340,000 events. Python 3.11: 3.103139 s, 32,225.43 calls/s, 109,566.47 events/s. Python 3.12: 3.602063 s, 27,761.87 calls/s, 94,390.34 events/s. Both runs recorded 80,000 flagged calls and 100,000 findings. Runner: Ubuntu 26.04.1 x86_64, Linux 7.0.0-1020-azure, 4 vCPUs, 16,759,431,168 bytes of reported memory. Docker build/run and sample-report redaction checks also passed in both CI jobs. These are measurements from GitHub Actions run 47618622286. Repeated hosted-runner samples varied, so results are machine- and load-dependent. This is a synthetic in-memory microbenchmark; the 80% flagged ratio is determined by the deliberately mixed test profiles and is not real-world prevalence or model accuracy.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
@@ -38,4 +38,4 @@ Regex rules are fast and explainable but can miss paraphrases or flag benign con
 
 ## 8. AI Assistance Audit Log
 
-Tools used: ChatGPT (OpenAI) for architecture discussion, implementation drafting, and review. An initial AI-generated consent check retained generic consent after an action, allowing a later action to be authorized incorrectly. Review led to action-scoped consent metadata (`consent_for`), affirmative-language validation, and single-use consumption; regression tests cover mismatched, negated, and reused consent. The candidate must review and be able to explain this invariant.
+Tools used: ChatGPT (OpenAI) for architecture discussion, implementation drafting, and review. During edge-case hardening, an AI-generated patch referenced new negation-check patterns before defining their compiled regular expressions. Source review caught the undefined names before CI; the patterns were defined and regression tests were added. The corrected branch then passed the 42-test suite on Python 3.11 and 3.12. Earlier consent-rule refinement also added action-scoped consent metadata (`consent_for`), affirmative-language validation, and single-use consumption; tests cover mismatched, negated, withdrawn, and reused consent.
