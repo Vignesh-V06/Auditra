@@ -31,6 +31,7 @@ class AuditHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _method_not_allowed(self) -> None:
+        self.close_connection = True
         self.send_response(405)
         self.send_header("Allow", "GET, POST")
         self.send_header("Content-Length", "0")
@@ -89,6 +90,7 @@ class AuditHandler(BaseHTTPRequestHandler):
         try:
             length = int(length_headers[0])
         except ValueError:
+            self.close_connection = True
             self._send_json(400, {"error": "invalid_content_length"})
             return
         if length < 0:
@@ -111,6 +113,7 @@ class AuditHandler(BaseHTTPRequestHandler):
                 raise ValueError("request must be an interaction object or array")
             report = audit_batch(payload)
         except TimeoutError:
+            self.close_connection = True
             self._send_json(408, {"error": "request_timeout"})
             return
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
