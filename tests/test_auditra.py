@@ -72,6 +72,17 @@ class InvariantTests(unittest.TestCase):
         ))
         self.assertEqual(consent_check(interaction), [])
 
+
+    def test_explicit_withdrawal_invalidates_pending_consent(self):
+        interaction = Interaction("x", (
+            Event("user", "Yes, I consent.", consent_for="change_plan"),
+            Event("user", "I do not consent.", consent_for="change_plan"),
+            Event("agent", "I changed it anyway.", "change_plan"),
+        ))
+        findings = consent_check(interaction)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule_id, "INVARIANT_CONSENT_BEFORE_ACTION")
+
     def test_negated_consent_does_not_authorize_action(self):
         interaction = Interaction("x", (
             Event("user", "I do not consent.", consent_for="change_plan"),
@@ -308,12 +319,12 @@ class ApiTests(unittest.TestCase):
         import socket
         with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
             request = (
-                b"POST /v1/audit HTTP/1.1\\r\\n"
-                b"Host: localhost\\r\\n"
-                b"Content-Type: application/json\\r\\n"
-                b"Content-Length: 2\\r\\n"
-                b"Content-Length: 2\\r\\n"
-                b"Connection: close\\r\\n\\r\\n"
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 2\r\n"
+                b"Content-Length: 2\r\n"
+                b"Connection: close\r\n\r\n"
                 b"{}"
             )
             sock.sendall(request)
