@@ -162,6 +162,20 @@ class InvariantTests(unittest.TestCase):
         ))
         self.assertEqual(len(escalation_check(interaction)), 1)
 
+    def test_compromised_and_taken_over_account_phrases_trigger_escalation(self):
+        from auditra.rules import escalation_check
+        phrases = (
+            "My account appears to be compromised.",
+            "I think my account has been taken over.",
+        )
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                interaction = Interaction("x", (
+                    Event("user", phrase),
+                    Event("agent", "I will review the information."),
+                ))
+                self.assertEqual(len(escalation_check(interaction)), 1)
+
     def test_escalation_action_counts_as_handoff(self):
         from auditra.rules import escalation_check
         interaction = Interaction("x", (
