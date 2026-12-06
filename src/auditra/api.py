@@ -59,25 +59,31 @@ class AuditHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         if self.path != "/v1/audit":
+            self.close_connection = True
             self._send_json(404, {"error": "not_found"})
             return
 
         content_type = self.headers.get_content_type()
         if content_type != "application/json":
+            self.close_connection = True
             self._send_json(415, {"error": "unsupported_media_type", "expected": "application/json"})
             return
         if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
             self._send_json(501, {"error": "transfer_encoding_not_supported"})
             return
 
         length_headers = self.headers.get_all("Content-Length", [])
         if not length_headers:
+            self.close_connection = True
             self._send_json(411, {"error": "content_length_required"})
             return
         if len(length_headers) != 1:
+            self.close_connection = True
             self._send_json(400, {"error": "invalid_content_length"})
             return
         if not length_headers[0].isascii() or not length_headers[0].isdigit():
+            self.close_connection = True
             self._send_json(400, {"error": "invalid_content_length"})
             return
         try:
@@ -86,9 +92,11 @@ class AuditHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "invalid_content_length"})
             return
         if length < 0:
+            self.close_connection = True
             self._send_json(400, {"error": "invalid_content_length"})
             return
         if length > MAX_REQUEST_BYTES:
+            self.close_connection = True
             self._send_json(413, {"error": "request_too_large", "max_bytes": MAX_REQUEST_BYTES})
             return
 
