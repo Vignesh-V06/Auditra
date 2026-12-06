@@ -262,6 +262,36 @@ class ApiTests(unittest.TestCase):
             urlopen(request, timeout=2)
         self.assertEqual(caught.exception.code, 400)
 
+
+    def test_oversized_content_length_returns_413_without_reading_body(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\\r\\n"
+                b"Host: localhost\\r\\n"
+                b"Content-Type: application/json\\r\\n"
+                b"Content-Length: 8388609\\r\\n"
+                b"Connection: close\\r\\n\\r\\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"413", response)
+
+    def test_empty_array_is_accepted_by_api(self):
+        request = Request(
+            self.base + "/v1/audit",
+            data=b"[]",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(request, timeout=2) as response:
+            report = json.loads(response.read())
+        self.assertEqual(report["summary"]["total_interactions"], 0)
+
+    def test_server_rejects_zero_worker_limit(self):
+        with self.assertRaisesRegex(ValueError, "positive"):
+            build_server("127.0.0.1", 0, max_workers=0)
+
     def test_invalid_payload_returns_400(self):
         request = Request(
             self.base + "/v1/audit",
