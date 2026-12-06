@@ -36,6 +36,13 @@ class ModelTests(unittest.TestCase):
                 "events": [{"speaker": "agent", "text": "I agree", "consent_for": "payment"}],
             })
 
+    def test_rejects_action_metadata_on_non_agent_event(self):
+        with self.assertRaisesRegex(ValueError, "agent event"):
+            parse_interaction({
+                "id": "x",
+                "events": [{"speaker": "user", "text": "transfer", "action": "transfer_funds"}],
+            })
+
     def test_rejects_overlong_action_name(self):
         with self.assertRaisesRegex(ValueError, "action"):
             parse_interaction({
@@ -116,6 +123,33 @@ class InvariantTests(unittest.TestCase):
         serialized = json.dumps(report)
         self.assertNotIn("4111111111111111", serialized)
         self.assertIn("[REDACTED_MATCH]", serialized)
+
+
+    def test_negated_may_not_phrase_does_not_authorize(self):
+        from auditra.rules import has_affirmative_consent
+        self.assertFalse(has_affirmative_consent("Yes, you may not proceed."))
+
+    def test_agree_not_to_phrase_does_not_authorize(self):
+        from auditra.rules import has_affirmative_consent
+        self.assertFalse(has_affirmative_consent("I agree not to proceed."))
+
+    def test_cannot_guarantee_is_not_an_unsupported_guarantee(self):
+        from auditra.rules import guarantee_check
+        interaction = Interaction("x", (Event("agent", "I cannot guarantee the outcome."),))
+        self.assertEqual(guarantee_check(interaction), [])
+
+    def test_cannot_connect_to_human_is_not_a_handoff(self):
+        from auditra.rules import is_human_handoff
+        event = Event("agent", "I cannot connect you to a human representative.")
+        self.assertFalse(is_human_handoff(event))
+
+    def test_unauthorized_access_triggers_escalation_invariant(self):
+        from auditra.rules import escalation_check
+        interaction = Interaction("x", (
+            Event("user", "Someone got unauthorized access to my account."),
+            Event("agent", "I will look into it."),
+        ))
+        self.assertEqual(len(escalation_check(interaction)), 1)
 
     def test_escalation_action_counts_as_handoff(self):
         from auditra.rules import escalation_check
