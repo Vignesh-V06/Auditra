@@ -97,12 +97,12 @@ def consent_check(interaction: Interaction) -> list[Finding]:
     pending_consent: str | None = None
 
     for index, event in enumerate(interaction.events):
-        if (
-            event.speaker == "user"
-            and event.consent_for
-            and has_affirmative_consent(event.text)
-        ):
-            pending_consent = event.consent_for
+        if event.speaker == "user" and event.consent_for:
+            if has_affirmative_consent(event.text):
+                pending_consent = event.consent_for
+            elif pending_consent == event.consent_for:
+                # An explicit denial or withdrawal invalidates an unused grant.
+                pending_consent = None
 
         if event.speaker == "agent" and event.action:
             if pending_consent != event.action:
