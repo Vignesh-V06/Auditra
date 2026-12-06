@@ -249,7 +249,13 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 8)
 
 
-    def test_unknown_route_returns_404(self):
+
+    def test_unsupported_method_returns_405(self):
+        request = Request(self.base + "/v1/audit", data=b"{}", method="PUT")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=2)
+        self.assertEqual(caught.exception.code, 405)
+\n    def test_unknown_route_returns_404(self):
         request = Request(self.base + "/unknown", method="POST", data=b"{}")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=2)
@@ -297,15 +303,31 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
 
 
-    def test_oversized_content_length_returns_413_without_reading_body(self):
+
+    def test_duplicate_content_length_returns_400(self):
         import socket
         with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
             request = (
                 b"POST /v1/audit HTTP/1.1\\r\\n"
                 b"Host: localhost\\r\\n"
                 b"Content-Type: application/json\\r\\n"
-                b"Content-Length: 8388609\\r\\n"
+                b"Content-Length: 2\\r\\n"
+                b"Content-Length: 2\\r\\n"
                 b"Connection: close\\r\\n\\r\\n"
+                b"{}"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"400", response)
+\n    def test_oversized_content_length_returns_413_without_reading_body(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 8388609\r\n"
+                b"Connection: close\r\n\r\n"
             )
             sock.sendall(request)
             response = sock.recv(4096)
