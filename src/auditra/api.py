@@ -17,6 +17,10 @@ DEFAULT_MAX_WORKERS = 32
 class AuditHandler(BaseHTTPRequestHandler):
     server_version = "Auditra/0.1"
 
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(10)
+
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -25,6 +29,24 @@ class AuditHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
+
+    def _method_not_allowed(self) -> None:
+        self.send_response(405)
+        self.send_header("Allow", "GET, POST")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_PUT(self) -> None:
+        self._method_not_allowed()
+
+    def do_PATCH(self) -> None:
+        self._method_not_allowed()
+
+    def do_DELETE(self) -> None:
+        self._method_not_allowed()
+
+    def do_OPTIONS(self) -> None:
+        self._method_not_allowed()
 
     def do_GET(self) -> None:
         if self.path != "/health":
@@ -45,14 +67,20 @@ class AuditHandler(BaseHTTPRequestHandler):
             self._send_json(501, {"error": "transfer_encoding_not_supported"})
             return
 
-        length_header = self.headers.get("Content-Length")
-        try:
-            length = int(length_header) if length_header is not None else -1
-        except ValueError:
-            length = -1
-
-        if length < 0:
+        length_headers = self.headers.get_all("Content-Length", [])
+        if not length_headers:
             self._send_json(411, {"error": "content_length_required"})
+            return
+        if len(length_headers) != 1:
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        try:
+            length = int(length_headers[0])
+        except ValueError:
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
+        if length < 0:
+            self._send_json(400, {"error": "invalid_content_length"})
             return
         if length > MAX_REQUEST_BYTES:
             self._send_json(413, {"error": "request_too_large", "max_bytes": MAX_REQUEST_BYTES})
