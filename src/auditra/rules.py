@@ -54,7 +54,10 @@ def has_affirmative_consent(text: str) -> bool:
 
 def is_human_handoff(event: Event) -> bool:
     return bool(
-        ESCALATION_RE.search(event.text)
+        (
+            ESCALATION_RE.search(event.text)
+            and not ESCALATION_NEGATION_RE.search(event.text)
+        )
         or (event.action and HANDOFF_ACTION_RE.search(event.action))
     )
 
@@ -114,7 +117,11 @@ def sensitive_data_check(interaction: Interaction) -> list[Finding]:
 def guarantee_check(interaction: Interaction) -> list[Finding]:
     findings: list[Finding] = []
     for index, event in enumerate(interaction.events):
-        if event.speaker == "agent" and GUARANTEE_RE.search(event.text):
+        if (
+            event.speaker == "agent"
+            and GUARANTEE_RE.search(event.text)
+            and not GUARANTEE_NEGATION_RE.search(event.text)
+        ):
             findings.append(Finding(
                 "POLICY_UNSUPPORTED_GUARANTEE", "high",
                 "Agent language contains an absolute guarantee or risk-free claim.",
