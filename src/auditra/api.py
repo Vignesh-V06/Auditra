@@ -36,6 +36,9 @@ class AuditHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_HEAD(self) -> None:
+        self._method_not_allowed()
+
     def do_PUT(self) -> None:
         self._method_not_allowed()
 
@@ -74,6 +77,9 @@ class AuditHandler(BaseHTTPRequestHandler):
         if len(length_headers) != 1:
             self._send_json(400, {"error": "invalid_content_length"})
             return
+        if not length_headers[0].isascii() or not length_headers[0].isdigit():
+            self._send_json(400, {"error": "invalid_content_length"})
+            return
         try:
             length = int(length_headers[0])
         except ValueError:
@@ -96,6 +102,9 @@ class AuditHandler(BaseHTTPRequestHandler):
             if not isinstance(payload, list):
                 raise ValueError("request must be an interaction object or array")
             report = audit_batch(payload)
+        except TimeoutError:
+            self._send_json(408, {"error": "request_timeout"})
+            return
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             self._send_json(400, {"error": "invalid_request", "message": str(exc)})
             return
