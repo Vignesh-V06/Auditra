@@ -330,7 +330,37 @@ class ApiTests(unittest.TestCase):
             sock.sendall(request)
             response = sock.recv(4096)
         self.assertIn(b"400", response)
-\n    def test_oversized_content_length_returns_413_without_reading_body(self):
+\n
+    def test_transfer_encoding_is_rejected(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Transfer-Encoding: chunked\r\n"
+                b"Connection: close\r\n\r\n"
+                b"0\r\n\r\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"501", response)
+
+    def test_non_numeric_content_length_returns_400(self):
+        import socket
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
+            request = (
+                b"POST /v1/audit HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: nope\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+            sock.sendall(request)
+            response = sock.recv(4096)
+        self.assertIn(b"400", response)
+
+    def test_oversized_content_length_returns_413_without_reading_body(self):
         import socket
         with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2) as sock:
             request = (
