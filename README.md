@@ -127,8 +127,8 @@ This executes a deterministic mixed five-profile synthetic 100,000-call workload
 
 | Runtime | 100,000 calls / 340,000 events | Calls/s | Events/s |
 |---|---:|---:|---:|
-| Python 3.11.18 | 2.897431 s | 34,513.34 | 117,345.35 |
-| Python 3.12.16 | 3.217419 s | 31,080.82 | 105,674.78 |
+| Python 3.11.18 | 3.103139 s | 32,225.43 | 109,566.47 |
+| Python 3.12.16 | 3.602063 s | 27,761.87 | 94,390.34 |
 
 Both hosted-runner samples reported 80,000 flagged calls and 100,000 findings. The runner was Ubuntu 26.04.1 x86_64 (Linux 7.0.0-1020-azure), 4 vCPUs, and 16,759,431,168 bytes of reported memory. The benchmark measures in-memory audit execution; synthetic input generation is excluded from the timed interval. The 80% flagged ratio is an artifact of deliberately chosen test profiles, not real-world prevalence or precision/recall. Results are machine-dependent and are not a production SLA.
 
